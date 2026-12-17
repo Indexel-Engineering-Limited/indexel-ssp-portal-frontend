@@ -1,6 +1,6 @@
 ﻿import { NavLink, useLocation } from "react-router-dom";
 import { useEffect, useState } from "react";
-import { Activity, BadgeCheck, Building2, ChevronDown, Database, FileSpreadsheet, Folder, LayoutDashboard, LockKeyhole, Mail, Menu, PenLine, Settings, Shield, Users, X } from "lucide-react";
+import { Activity, BadgeCheck, Building2, ChartColumn, ChevronDown, ClipboardPen, Database, FileSpreadsheet, Folder, LayoutDashboard, LockKeyhole, Mail, Menu, PenLine, ReceiptIndianRupee, Settings, Shield, Table2, UserCog, Users, X } from "lucide-react";
 import sspLogo from "../../assets/ssp-logo.png";
 import { getPermissions } from "../../services/authService";
 
@@ -10,9 +10,14 @@ const ROUTE_MAP = {
   employee_list: { to: "/hr-management", end: true }, incentive_dashboard: { to: "/ob-sheet/incentives", end: true }, incentive_schemes: { to: "/ob-sheet/incentives/schemes", end: false },
   incentive_orders: { to: "/ob-sheet/incentives/orders", end: false }, incentive_targets: { to: "/ob-sheet/incentives/targets", end: false },
   incentive_manage: { to: "/ob-sheet/incentives/employee-orders", end: false }, service_calls: { to: "/service-calls", end: false },
+  sales_billing: { to: "/sales-billing", end: false },sales_dashboard: { to: "/sales-billing/dashboard", end: true },sales_all_billing: { to: "/sales-billing/data", end: false },
+  manage_billing: { to: "/sales-billing/manage", end: false }, manage_roles: { to: "/sales-billing/roles", end: false },
 };
+// Sales Billing links come only from permission rows; these just pick a distinct icon per row
+const KEY_ICONS = { sales_billing: ReceiptIndianRupee, sales_all_billing: Table2, sales_dashboard: ChartColumn, sales_manage_entries: ClipboardPen, sales_billing_roles: UserCog };
 const iconFor = (name = "") => {
   const key = name.toLowerCase();
+  if (key.includes("billing")) return ReceiptIndianRupee;
   if (key.includes("dashboard")) return LayoutDashboard;
   if (key.includes("compan") || key.includes("corporate")) return Building2;
   if (key.includes("contact") || key.includes("employee") || key.includes("user")) return Users;
@@ -28,14 +33,14 @@ const iconFor = (name = "") => {
   return Folder;
 };
 function buildNavItems() {
-  const sections = getPermissions().filter((p) => Boolean(p.can_read) && ROUTE_MAP[p.module_key]).map((p) => ({ id: p.id, icon: p.icon, label: p.module_name, ...ROUTE_MAP[p.module_key], section_name: p.section_name?.toLowerCase().trim() || "other" })).reduce((acc, item) => { (acc[item.section_name] ||= []).push(item); return acc; }, {});
+  const sections = getPermissions().filter((p) => Boolean(p.can_read) && ROUTE_MAP[p.module_key]).map((p) => ({ id: p.id, icon: p.icon, label: p.module_name, module_key: p.module_key, ...ROUTE_MAP[p.module_key], section_name: p.section_name?.toLowerCase().trim() || "other" })).reduce((acc, item) => { (acc[item.section_name] ||= []).push(item); return acc; }, {});
   const account = sections.account || [];
   account.push({ id: "change-password", icon: "lock", label: "Change Password", to: "/password", end: false }, { id: "signature", icon: "signature", label: "Company Signature", to: "/signature", end: false });
   sections.account = account;
   return sections;
 }
 function NavItem({ item }) {
-  const Icon = iconFor(`${item.icon} ${item.label}`);
+  const Icon = KEY_ICONS[item.module_key] ?? iconFor(`${item.icon} ${item.label}`);
   return <NavLink to={item.to} end={item.end} title={item.label} className={({ isActive }) => `nav-item group ${isActive ? "is-active" : ""}`}>
     <Icon size={17} strokeWidth={1.8} aria-hidden="true" /><span className="nav-label truncate">{item.label}</span>
   </NavLink>;

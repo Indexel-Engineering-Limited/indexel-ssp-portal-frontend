@@ -31,6 +31,13 @@ import IncentiveCalculations from "./pages/OBSheetPanel/incentives/IncentiveCalc
 import EmployeeTargets       from "./pages/OBSheetPanel/incentives/EmployeeTargets";
 import EmployeeOrdersPanel   from "./pages/OBSheetPanel/incentives/EmployeeOrdersPanel";
 import ServiceCallsPage      from "./pages/ServiceCallsPage";
+import SalesBillingLayout        from "./pages/SalesBilling/SalesBillingLayout";
+import { RequireScreen, SalesBillingHome } from "./pages/SalesBilling/SalesBillingGuards";
+import MyBillingPage             from "./pages/SalesBilling/MyBillingPage";
+import AllBillingDataPage        from "./pages/SalesBilling/AllBillingDataPage";
+import SalesBillingDashboardPage from "./pages/SalesBilling/SalesBillingDashboardPage";
+import ManageEntriesPage         from "./pages/SalesBilling/ManageEntriesPage";
+import ManageRolesPage           from "./pages/SalesBilling/ManageRolesPage";
 
 function RequireAuth() {
   const location = useLocation();
@@ -108,6 +115,19 @@ export default function App() {
 
             <Route element={<RequirePermission moduleKey="service_calls" />}>
               <Route path="/service-calls" element={<ServiceCallsPage />} />
+            </Route>
+
+            {/* Sales Billing - screens shown per /api/sales-billing/me; the server checks roles on every request */}
+            <Route element={<RequirePermission moduleKey="sales_billing" />}>
+              <Route path="/sales-billing" element={<SalesBillingLayout />}>
+                <Route index element={<SalesBillingHome />} />
+                <Route path="my" element={<RequireScreen screen="my_billing"><MyBillingPage /></RequireScreen>} />
+                <Route path="data" element={<RequireScreen screen="all_billing_data"><AllBillingDataPage /></RequireScreen>} />
+                <Route path="dashboard" element={<RequireScreen screen="dashboard"><SalesBillingDashboardPage /></RequireScreen>} />
+                <Route path="manage" element={<RequireScreen screen="manage_entries"><ManageEntriesPage /></RequireScreen>} />
+                <Route path="roles" element={<RequireScreen screen="manage_roles"><ManageRolesPage /></RequireScreen>} />
+                <Route path="*" element={<SalesBillingHome />} />
+              </Route>
             </Route>
 
             {/* Sales Incentive Management */}
