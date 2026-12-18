@@ -2,6 +2,18 @@
 
 const pad = (n) => String(n).padStart(2, "0");
 
+/** Service type choices. The Google Form saves them upper case ("PAID"), so match ignoring case. */
+export const SERVICE_TYPES = [
+  { value: "Paid", label: "Paid" },
+  { value: "FOC", label: "FOC" },
+];
+
+/** The SERVICE_TYPES value for a stored service type ("PAID" -> "Paid"); other values unchanged. */
+export function normalizeServiceType(value) {
+  const text = String(value ?? "").trim();
+  return SERVICE_TYPES.find((t) => t.value.toLowerCase() === text.toLowerCase())?.value ?? text;
+}
+
 /** Converts a date / ISO timestamp to YYYY-MM-DD (local time) for <input type="date">. */
 export function toInputDate(value) {
   if (!value) return "";

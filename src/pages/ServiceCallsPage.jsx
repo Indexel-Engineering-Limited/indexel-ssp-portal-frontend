@@ -8,7 +8,7 @@ import { IssueTags, PendingBadge } from "../components/serviceCall/ServiceCallBa
 import { getAllCompanies } from "../services/companyService";
 import { deleteServiceCall, getServiceCalls } from "../services/serviceCallService";
 import { canWriteModule } from "../services/authService";
-import { errorMessage, formatCallDate } from "../utils/serviceCall";
+import { SERVICE_TYPES, errorMessage, formatCallDate, normalizeServiceType } from "../utils/serviceCall";
 
 const PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
 const SEARCH_DEBOUNCE_MS = 400;
@@ -76,18 +76,17 @@ export default function ServiceCallsPage() {
   const toastTimer = useRef(null);
 
   const debouncedSearch = useDebounced(filters.search, SEARCH_DEBOUNCE_MS);
-  const debouncedServiceType = useDebounced(filters.service_type, SEARCH_DEBOUNCE_MS);
 
   const query = useMemo(
     () => ({
       search: debouncedSearch.trim(),
       company_id: filters.company_id,
       is_pending: filters.is_pending,
-      service_type: debouncedServiceType.trim(),
+      service_type: filters.service_type,
       from_date: filters.from_date,
       to_date: filters.to_date,
     }),
-    [debouncedSearch, debouncedServiceType, filters.company_id, filters.is_pending, filters.from_date, filters.to_date]
+    [debouncedSearch, filters.service_type, filters.company_id, filters.is_pending, filters.from_date, filters.to_date]
   );
 
   const showToast = useCallback((type, text) => {
@@ -271,12 +270,10 @@ export default function ServiceCallsPage() {
             <option value="1">Pending</option>
             <option value="0">Done</option>
           </select>
-          <input
-            value={filters.service_type}
-            onChange={(e) => setFilter("service_type", e.target.value)}
-            placeholder="Service type"
-            className={`${filterInputCls} placeholder:text-[#6b7280]/60`}
-          />
+          <select value={filters.service_type} onChange={(e) => setFilter("service_type", e.target.value)} className={filterInputCls}>
+            <option value="">All service types</option>
+            {SERVICE_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+          </select>
           <div className="flex items-center gap-1.5">
             <input
               type="date"
@@ -395,7 +392,7 @@ export default function ServiceCallsPage() {
                         <td className="px-3 py-3 text-[#374151] max-w-[200px]">
                           <span className="line-clamp-2" title={sc.product_model_serial ?? ""}>{sc.product_model_serial || "—"}</span>
                         </td>
-                        <td className="px-3 py-3 text-[#374151]">{sc.service_type || "—"}</td>
+                        <td className="px-3 py-3 text-[#374151]">{normalizeServiceType(sc.service_type) || "—"}</td>
                         <td className="px-3 py-3 text-[#374151]">{sc.po_number || "—"}</td>
                         <td className="px-3 py-3 text-[#374151]">{sc.engineer_name || "—"}</td>
                         <td className="px-3 py-3 text-[#374151] whitespace-nowrap">{sc.service_done_date ? formatCallDate(sc.service_done_date) : "—"}</td>

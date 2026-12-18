@@ -4,19 +4,18 @@ import {
   createServiceCall,
   getCompanyContacts,
   getServiceCall,
+  getServiceCallEngineers,
   updateServiceCall,
 } from "../../services/serviceCallService";
-import { errorMessage, todayInputDate, toInputDate } from "../../utils/serviceCall";
+import { SERVICE_TYPES, errorMessage, formatCallDate, normalizeServiceType } from "../../utils/serviceCall";
 
+// case_no, call_date and service_done_date are set by the server
 const EMPTY_FORM = {
-  case_no: "",
-  call_date: "",
   company_id: "",
   contact_id: "",
   product_model_serial: "",
   service_type: "",
   po_number: "",
-  service_done_date: "",
   is_pending: true,
   issue_from_our_side: false,
   product_issue: false,
@@ -24,6 +23,28 @@ const EMPTY_FORM = {
   engineer_name: "",
   remarks: "",
 };
+
+const NO_CONTACTS = [];
+
+/**
+ * Engineer Name options from the HR employee list. engineer_name is stored as text,
+ * so the value is the name (duplicate names collapse into one option). A saved name
+ * that isn't in the list stays selectable, and a set value can be cleared.
+ */
+function engineerOptions(employees, current) {
+  const seen = new Set();
+  const options = [];
+  employees.forEach((e) => {
+    const name = String(e.name ?? "").trim();
+    if (!name || seen.has(name.toLowerCase())) return;
+    seen.add(name.toLowerCase());
+    options.push({ value: name, label: name, sub: [e.designation, e.department].filter(Boolean).join(" · ") });
+  });
+  if (current && !seen.has(current.toLowerCase())) {
+    options.unshift({ value: current, label: current, sub: "Not in the HR employee list" });
+  }
+  return current ? [{ value: "", label: "Clear selection", sub: "No engineer" }, ...options] : options;
+}
 
 const ISSUE_FLAGS = [
   { name: "issue_from_our_side", label: "Issue From Our Side", hint: "Caused by our team" },
@@ -53,14 +74,11 @@ function Field({ label, required, error, hint, children }) {
 
 function fromRecord(data) {
   return {
-    case_no: data.case_no ?? "",
-    call_date: toInputDate(data.call_date),
     company_id: data.company_id != null ? String(data.company_id) : "",
     contact_id: data.contact_id != null ? String(data.contact_id) : "",
     product_model_serial: data.product_model_serial ?? "",
-    service_type: data.service_type ?? "",
+    service_type: normalizeServiceType(data.service_type),
     po_number: data.po_number ?? "",
-    service_done_date: toInputDate(data.service_done_date),
     is_pending: Boolean(Number(data.is_pending)),
     issue_from_our_side: Boolean(Number(data.issue_from_our_side)),
     product_issue: Boolean(Number(data.product_issue)),
@@ -73,11 +91,10 @@ function fromRecord(data) {
 function toPayload(form) {
   return {
     ...form,
-    case_no: form.case_no.trim(),
     company_id: Number(form.company_id),
     contact_id: Number(form.contact_id),
     product_model_serial: form.product_model_serial.trim(),
-    service_type: form.service_type.trim(),
+    service_type: form.service_type,
     po_number: form.po_number.trim(),
     engineer_name: form.engineer_name.trim(),
     remarks: form.remarks.trim(),
@@ -92,27 +109,37 @@ function toPayload(form) {
 export default function ServiceCallFormModal({ serviceCallId, companies, onClose, onSaved }) {
   const isEdit = serviceCallId != null;
 
-  const [form, setForm] = useState(() => ({ ...EMPTY_FORM, call_date: todayInputDate() }));
+  const [form, setForm] = useState(EMPTY_FORM);
   const [initial, setInitial] = useState(null);
+  const [record, setRecord] = useState(null);
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});
-  const [contacts, setContacts] = useState([]);
-  const [contactsLoading, setContactsLoading] = useState(false);
-  const [contactsError, setContactsError] = useState(null);
+  // Contacts of the company they were loaded for; anything for another company is ignored below
+  const [loadedContacts, setLoadedContacts] = useState({ code: null, list: [], error: null });
+  const [engineers, setEngineers] = useState({ list: [], loading: true, error: null });
 
-  // Load existing record on edit
+  // Engineer Name choices: active employees from the HR panel
+  useEffect(() => {
+    let cancelled = false;
+    getServiceCallEngineers()
+      .then((list) => !cancelled && setEngineers({ list, loading: false, error: null }))
+      .catch((err) => !cancelled && setEngineers({ list: [], loading: false, error: errorMessage(err, "Failed to load employees") }));
+    return () => { cancelled = true; };
+  }, []);
+
+  // Load existing record on edit (the page mounts a new modal per call, so `loading` starts true)
   useEffect(() => {
     if (!isEdit) return;
     let cancelled = false;
-    setLoading(true);
     getServiceCall(serviceCallId)
       .then((data) => {
         if (cancelled || !data) return;
         const values = fromRecord(data);
         setForm(values);
         setInitial(values);
+        setRecord(data);
       })
       .catch((err) => !cancelled && setError(errorMessage(err, "Failed to load service call")))
       .finally(() => !cancelled && setLoading(false));
@@ -126,17 +153,18 @@ export default function ServiceCallFormModal({ serviceCallId, companies, onClose
   );
 
   useEffect(() => {
-    setContacts([]);
-    setContactsError(null);
     if (!companyCode) return;
     let cancelled = false;
-    setContactsLoading(true);
     getCompanyContacts(companyCode)
-      .then((list) => !cancelled && setContacts(list))
-      .catch((err) => !cancelled && setContactsError(errorMessage(err, "Failed to load contacts")))
-      .finally(() => !cancelled && setContactsLoading(false));
+      .then((list) => !cancelled && setLoadedContacts({ code: companyCode, list, error: null }))
+      .catch((err) => !cancelled && setLoadedContacts({ code: companyCode, list: [], error: errorMessage(err, "Failed to load contacts") }));
     return () => { cancelled = true; };
   }, [companyCode]);
+
+  const contactsReady = companyCode != null && loadedContacts.code === companyCode;
+  const contacts = contactsReady ? loadedContacts.list : NO_CONTACTS;
+  const contactsError = contactsReady ? loadedContacts.error : null;
+  const contactsLoading = companyCode != null && !contactsReady;
 
   const companyOptions = useMemo(
     () => companies.map((c) => ({ value: String(c.id), label: c.company_name, sub: c.company_id })),
@@ -151,6 +179,21 @@ export default function ServiceCallFormModal({ serviceCallId, companies, onClose
     [contacts]
   );
   const selectedContact = contacts.find((c) => String(c.id) === String(form.contact_id));
+  const engineerChoices = useMemo(
+    () => engineerOptions(engineers.list, form.engineer_name.trim()),
+    [engineers.list, form.engineer_name]
+  );
+
+  // Keep an older free-text service type selectable on edit so saving doesn't silently drop it
+  const serviceTypeOptions = form.service_type && !SERVICE_TYPES.some((t) => t.value === form.service_type)
+    ? [...SERVICE_TYPES, { value: form.service_type, label: `${form.service_type} (old value)` }]
+    : SERVICE_TYPES;
+
+  const wasPending = initial ? initial.is_pending : true;
+  const statusHint = form.is_pending
+    ? (wasPending ? "The done date is recorded automatically when the call is marked Done." : "Reopening clears the done date.")
+    : wasPending ? "The done date will be set to today when you save."
+    : record?.service_done_date ? `Done on ${formatCallDate(record.service_done_date)}.` : null;
 
   function setField(name, value) {
     setForm((f) => ({ ...f, [name]: value }));
@@ -164,12 +207,8 @@ export default function ServiceCallFormModal({ serviceCallId, companies, onClose
 
   function validate() {
     const errs = {};
-    if (!form.call_date) errs.call_date = "Call date is required";
     if (!form.company_id) errs.company_id = "Company is required";
     if (!form.contact_id) errs.contact_id = "Contact is required";
-    if (form.service_done_date && form.call_date && form.service_done_date < form.call_date) {
-      errs.service_done_date = "Service done date can't be before the call date";
-    }
     setFieldErrors(errs);
     return Object.keys(errs).length === 0;
   }
@@ -194,16 +233,11 @@ export default function ServiceCallFormModal({ serviceCallId, companies, onClose
         }
         saved = await updateServiceCall(serviceCallId, changed);
       } else {
-        if (!payload.case_no) delete payload.case_no;
         saved = await createServiceCall(payload);
       }
       onSaved(saved, isEdit);
     } catch (err) {
-      if (err.status === 409) {
-        setFieldErrors((fe) => ({ ...fe, case_no: err.message || "Case number already exists" }));
-      } else {
-        setError(errorMessage(err, "Failed to save service call"));
-      }
+      setError(errorMessage(err, "Failed to save service call"));
     } finally {
       setSaving(false);
     }
@@ -218,7 +252,9 @@ export default function ServiceCallFormModal({ serviceCallId, companies, onClose
           <div>
             <h2 className="text-[15px] font-semibold text-[#111827]">{isEdit ? "Edit Service Call" : "Add Service Call"}</h2>
             <p className="text-[12px] text-[#6b7280]">
-              {isEdit ? "Update the service call details." : "Log a new customer service call."}
+              {isEdit
+                ? record ? `${record.case_no} · Called on ${formatCallDate(record.call_date)}` : "Update the service call details."
+                : "Log a new customer service call. The case no. and call date are set automatically."}
             </p>
           </div>
           <button
@@ -252,23 +288,6 @@ export default function ServiceCallFormModal({ serviceCallId, companies, onClose
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <Field label="Case No" error={fieldErrors.case_no} hint={isEdit ? null : "Leave blank to auto-generate"}>
-                  <input
-                    value={form.case_no}
-                    onChange={(e) => setField("case_no", e.target.value)}
-                    placeholder={isEdit ? "" : "SC-YYYY-NNNN"}
-                    className={inpCls(fieldErrors.case_no)}
-                  />
-                </Field>
-                <Field label="Call Date" required error={fieldErrors.call_date}>
-                  <input
-                    type="date"
-                    value={form.call_date}
-                    onChange={(e) => setField("call_date", e.target.value)}
-                    className={inpCls(fieldErrors.call_date)}
-                  />
-                </Field>
-
                 <Field label="Company" required error={fieldErrors.company_id}>
                   <SearchableSelect
                     options={companyOptions}
@@ -329,12 +348,14 @@ export default function ServiceCallFormModal({ serviceCallId, companies, onClose
                   />
                 </Field>
                 <Field label="Service Type">
-                  <input
+                  <select
                     value={form.service_type}
                     onChange={(e) => setField("service_type", e.target.value)}
-                    placeholder="e.g. Online Support, Paid, FOC"
-                    className={inpCls(false)}
-                  />
+                    className={`${inpCls(false)} ${form.service_type ? "" : "text-[#6b7280]"}`}
+                  >
+                    <option value="">Select service type</option>
+                    {serviceTypeOptions.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                  </select>
                 </Field>
 
                 <Field label="PO Number">
@@ -344,36 +365,18 @@ export default function ServiceCallFormModal({ serviceCallId, companies, onClose
                     className={inpCls(false)}
                   />
                 </Field>
-                <Field label="Engineer Name">
-                  <input
+                <Field label="Engineer Name" error={engineers.error}>
+                  <SearchableSelect
+                    options={engineerChoices}
                     value={form.engineer_name}
-                    onChange={(e) => setField("engineer_name", e.target.value)}
-                    className={inpCls(false)}
+                    onChange={(v) => setField("engineer_name", v)}
+                    placeholder="Select engineer"
+                    loading={engineers.loading}
+                    emptyText="No employees found"
                   />
                 </Field>
 
-                <Field label="Service Done Date" error={fieldErrors.service_done_date}>
-                  <input
-                    type="date"
-                    value={form.service_done_date}
-                    onChange={(e) => setField("service_done_date", e.target.value)}
-                    className={inpCls(fieldErrors.service_done_date)}
-                  />
-                  {form.service_done_date && form.is_pending && (
-                    <div className="mt-1.5 flex items-center justify-between gap-2 rounded-md bg-[#fff6df] px-2.5 py-1.5 text-[11.5px] text-[#84600f]">
-                      <span>Service is done. Mark this call as not pending?</span>
-                      <button
-                        type="button"
-                        onClick={() => setField("is_pending", false)}
-                        className="font-semibold underline shrink-0"
-                      >
-                        Mark done
-                      </button>
-                    </div>
-                  )}
-                </Field>
-
-                <Field label="Status">
+                <Field label="Status" hint={statusHint}>
                   <div className="grid grid-cols-2 gap-1 rounded-lg border border-[#c5d3e4]/50 bg-[#f8fafd] p-1">
                     {[
                       { value: true, label: "Pending", icon: "schedule", active: "bg-[#fef3c7] text-[#92400e]" },

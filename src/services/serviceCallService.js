@@ -24,6 +24,16 @@ export async function getServiceCall(id) {
   return res.data?.data ?? res.data;
 }
 
+/**
+ * GET /api/service-calls/engineers
+ * Active employees from the HR employee list: [{ id, employee_id, name, designation, department }]
+ */
+export async function getServiceCallEngineers() {
+  const res = await api.get("/api/service-calls/engineers");
+  const body = res.data ?? {};
+  return Array.isArray(body.data) ? body.data : [];
+}
+
 export async function createServiceCall(payload) {
   const res = await api.post("/api/service-calls", payload);
   return res.data?.data ?? res.data;

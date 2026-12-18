@@ -1,4 +1,4 @@
-import { formatCallDate, formatDateTime } from "../../utils/serviceCall";
+import { formatCallDate, formatDateTime, normalizeServiceType } from "../../utils/serviceCall";
 import { IssueTags, PendingBadge } from "./ServiceCallBadges";
 
 function Section({ title, children }) {
@@ -85,7 +85,7 @@ export default function ServiceCallViewDrawer({ serviceCall: sc, canEdit, onEdit
           <Grid
             items={[
               { label: "Product / Model / Serial", value: sc.product_model_serial, full: true },
-              { label: "Service Type", value: sc.service_type },
+              { label: "Service Type", value: normalizeServiceType(sc.service_type) },
               { label: "PO No.", value: sc.po_number },
               { label: "Engineer", value: sc.engineer_name },
               { label: "Service Done Date", value: sc.service_done_date ? formatCallDate(sc.service_done_date) : null },
