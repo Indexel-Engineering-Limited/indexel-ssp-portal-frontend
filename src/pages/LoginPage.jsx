@@ -109,6 +109,10 @@ export default function LoginPage() {
         users: "/users",
         employee_list: "/hr-management",
         service_calls: "/service-calls",
+        sales_billing:"/sales-billing/my",
+        sales_dashboard:"/sales-billing/dashboard",
+        sales_all_billing:"/sales-billing/data",
+        manage_billing:'/sales-billing/manage'
       };
 
       // Find the first module for which the user has read access
