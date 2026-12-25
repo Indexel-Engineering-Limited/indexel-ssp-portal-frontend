@@ -28,7 +28,7 @@ export async function getMyBilling(fy, userId) {
   return data(await api.get(`${BASE}/my-billing`, { params: clean({ fy, user_id: userId }) }));
 }
 
-/** POST /my-entries — { entry_type, period_start, amount_crore } (₹ crore string from toApiAmount). */
+/** POST /my-entries — { entry_type, period_start, billing_crore, booking_crore } (₹ crore strings from toApiAmount). */
 export async function saveMyEntry(payload) {
   return withMessage(await api.post(`${BASE}/my-entries`, payload));
 }
@@ -58,8 +58,8 @@ export async function unlockBillingEntry(entryId, { reason, until }) {
 
 /**
  * POST /admin/entries/correct
- * { entry_id, amount_crore, reason } to change an entry, or
- * { user_id, entry_type, period_start, amount_crore, reason } to create a missing one.
+ * { entry_id, billing_crore, booking_crore, reason } to change an entry, or
+ * { user_id, entry_type, period_start, billing_crore, booking_crore, reason } to create a missing one.
  */
 export async function correctBillingEntry(payload) {
   return withMessage(await api.post(`${BASE}/admin/entries/correct`, clean(payload)));

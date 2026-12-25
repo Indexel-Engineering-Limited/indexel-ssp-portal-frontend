@@ -36,9 +36,9 @@ const tickText = (rupees) => grouped.format(rupees);
 
 /**
  * Estimate and actual per month, side by side, April → March, from /dashboard `monthly_chart`.
- * Months with in_module: false are drawn as empty slots.
+ * metric: "billing" or "booking" (each month has both). Months with in_module: false are drawn as empty slots.
  */
-export default function MonthlyBarChart({ data = [] }) {
+export default function MonthlyBarChart({ data = [], metric = "billing" }) {
   const wrapRef = useRef(null);
   const [width, setWidth] = useState(640);
   const [hover, setHover] = useState(null);
@@ -53,7 +53,7 @@ export default function MonthlyBarChart({ data = [] }) {
   }, []);
 
   // The API sends ₹ crore; the bars and axis are in rupees
-  const values = data.filter((d) => d.in_module).flatMap((d) => [toRupees(d.estimate), toRupees(d.actual)]).filter((v) => v !== null);
+  const values = data.filter((d) => d.in_module).flatMap((d) => [toRupees(d[metric]?.estimate), toRupees(d[metric]?.actual)]).filter((v) => v !== null);
   const ticks = niceTicks(Math.max(0, ...values));
   const top = ticks[ticks.length - 1];
   // Room for the longest tick label (e.g. "1,00,00,000") at 11px
@@ -92,8 +92,8 @@ export default function MonthlyBarChart({ data = [] }) {
               {data.map((d) => (
                 <tr key={d.period_start}>
                   <td>{d.label}{!d.in_module && <span className="ml-1 text-[11px] text-[#6b7280]">(before Sales Billing)</span>}</td>
-                  <td className="text-right tabular-nums">{d.in_module ? formatRupees(d.estimate) : "—"}</td>
-                  <td className="text-right tabular-nums">{d.in_module ? formatRupees(d.actual) : "—"}</td>
+                  <td className="text-right tabular-nums">{d.in_module ? formatRupees(d[metric]?.estimate) : "—"}</td>
+                  <td className="text-right tabular-nums">{d.in_module ? formatRupees(d[metric]?.actual) : "—"}</td>
                 </tr>
               ))}
             </tbody>
@@ -106,7 +106,7 @@ export default function MonthlyBarChart({ data = [] }) {
             height={HEIGHT}
             viewBox={`0 0 ${width} ${HEIGHT}`}
             role="img"
-            aria-label={`Monthly estimate and actual, ${UNIT}`}
+            aria-label={`Monthly ${metric} estimate and actual, ${UNIT}`}
             className="block max-w-full"
             onMouseLeave={() => setHover(null)}
           >
@@ -125,14 +125,14 @@ export default function MonthlyBarChart({ data = [] }) {
               const pairX = cx - (barW * 2 + GAP) / 2;
               const label = shortLabels ? d.label.slice(0, 1) : d.label.slice(0, 3);
               const title = d.in_module
-                ? `${d.label}\nEstimate: ${formatInr(d.estimate)}\nActual: ${formatInr(d.actual)}\n(without GST)`
+                ? `${d.label} · ${metric}\nEstimate: ${formatInr(d[metric]?.estimate)}\nActual: ${formatInr(d[metric]?.actual)}\n(without GST)`
                 : `${d.label}: before Sales Billing started`;
               return (
                 <g key={d.period_start} onMouseEnter={() => setHover(i)}>
                   <title>{title}</title>
                   {hover === i && d.in_module && <rect x={x0 + 1} y={M.top} width={band - 2} height={plotH} fill="#F3F6FB" />}
                   {d.in_module && SERIES.map((s, k) => {
-                    const v = toRupees(d[s.key]);
+                    const v = toRupees(d[metric]?.[s.key]);
                     if (v === null) return null;
                     return <path key={s.key} d={barPath(pairX + k * (barW + GAP), y(v), barW, y(0) - y(v))} fill={s.color} />;
                   })}

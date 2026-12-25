@@ -20,7 +20,7 @@ function Item({ icon: Icon, children, onClick }) {
 }
 
 /**
- * Small admin menu for one entry: Unlock (Locked / Late), Correct amount, View history.
+ * Small admin menu for one entry: Unlock (Locked / Late), Correct amounts, View history.
  * menu = { entry, position } where position comes from popoverPosition() in utils/salesBilling.
  */
 export default function EntryActionMenu({ menu, onClose, onUnlock, onCorrect, onHistory }) {
@@ -59,7 +59,7 @@ export default function EntryActionMenu({ menu, onClose, onUnlock, onCorrect, on
         </div>
       </div>
       {entry.entry_id && isUnlockable(entry.status) && <Item icon={LockOpen} onClick={pick(onUnlock)}>Unlock</Item>}
-      <Item icon={Pencil} onClick={pick(onCorrect)}>{entry.entry_id ? "Correct amount" : "Enter missing amount"}</Item>
+      <Item icon={Pencil} onClick={pick(onCorrect)}>{entry.entry_id ? "Correct amounts" : "Enter missing amounts"}</Item>
       {entry.entry_id && <Item icon={History} onClick={pick(onHistory)}>View history</Item>}
     </div>
   );

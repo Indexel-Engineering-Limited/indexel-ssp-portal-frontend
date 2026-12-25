@@ -88,13 +88,15 @@ Split further if a file grows past roughly 300 lines. Do not add npm dependencie
 
 ## API (`/api/sales-billing`, all requests need the login token)
 
+**Billing and booking.** Every entry holds two amounts: `billing_crore` and `booking_crore` (estimated billing and estimated booking for a quarter or month estimate, actual billing and actual booking for a month actual). Both are required when saving; 0 must be typed. Every figure in a summary, grid row, card, chart point or quarter row comes twice, under `billing` and under `booking`, with the same fields inside. Shortfall and achievement % are worked out separately for each. `booking_crore` can be `null` on entries saved before booking was added; show "—".
+
 Every response looks like `{ success, message, data }`. On error, `api.js` rejects with the server's `message`; show it in a toast or alert. The server's messages are written for end users, e.g. "The Mar 2027 actual can be entered from 2027-04-01, after the month has ended" or "This entry is locked. Ask a Sales Billing Admin to unlock it".
 
 ### `GET /me`
 ```json
 { "user_id": 4, "roles": ["sales_person"], "is_admin": false, "is_ssp_admin": false, "is_viewer": false, "is_sales_person": true,
   "screens": { "my_billing": true, "all_billing_data": false, "dashboard": true, "manage_entries": false, "manage_roles": false },
-  "unit": "₹ crore, without GST", "module_start": "2027-01-01", "today_ist": "2027-03-01",
+  "unit": "₹ crore, without GST", "metrics": ["billing", "booking"], "module_start": "2027-01-01", "today_ist": "2027-03-01",
   "current_fy": 2026, "current_fy_label": "2026-27" }
 ```
 
@@ -116,23 +118,26 @@ Each item in these three lists:
 { "entry_id": 4, "entry_type": "month_estimate", "period_start": "2027-02-01", "period_label": "Feb 2027",
   "entry_label": "Feb 2027 estimate", "opens_on": "2027-01-01", "due_date": "2027-02-01",
   "status": "Locked", "can_submit": false, "overdue": false, "unlocked": false,
-  "amount_crore": 5, "is_late": false, "submitted_at": "2027-01-01T04:30:00.000Z",
+  "billing_crore": 5, "booking_crore": 4.5, "is_late": false, "submitted_at": "2027-01-01T04:30:00.000Z",
   "updated_at": "2027-01-01T04:30:00.000Z", "unlocked_until": null }
 ```
-(`entry_id` and `amount_crore` are `null` when nothing has been submitted.)
+(`entry_id`, `billing_crore` and `booking_crore` are `null` when nothing has been submitted.)
 
 `summary`:
 ```json
-{ "months":   [{ "period_start": "2027-01-01", "label": "Jan 2027", "quarter": 4, "estimate": 5, "actual": 4,
-                 "shortfall": 1, "shortfall_note": null, "achievement_pct": 80 }],
-  "quarters": [{ "quarter": "Q4", "period_start": "2027-01-01", "estimate": 15, "actual": 10, "actuals_submitted": 2,
-                 "shortfall": null, "shortfall_note": "Actuals pending", "achievement_pct": null }],
-  "totals":   { "estimate": 15, "actual": 10, "month_shortfall": 1, "quarter_shortfall": null, "achievement_pct": 100 } }
+{ "months":   [{ "period_start": "2027-01-01", "label": "Jan 2027", "quarter": 4,
+                 "billing": { "estimate": 5, "actual": 4, "shortfall": 1, "shortfall_note": null, "achievement_pct": 80 },
+                 "booking": { "estimate": 6, "actual": 7, "shortfall": 0, "shortfall_note": null, "achievement_pct": 116.67 } }],
+  "quarters": [{ "quarter": "Q4", "period_start": "2027-01-01",
+                 "billing": { "estimate": 15, "actual": 10, "actuals_submitted": 2, "shortfall": null, "shortfall_note": "Actuals pending", "achievement_pct": null },
+                 "booking": { "estimate": 12, "actual": 9, "actuals_submitted": 2, "shortfall": null, "shortfall_note": "Actuals pending", "achievement_pct": null } }],
+  "totals":   { "billing": { "estimate": 15, "actual": 10, "month_shortfall": 1, "quarter_shortfall": null, "achievement_pct": 100 },
+                "booking": { "estimate": 12, "actual": 9, "month_shortfall": 0, "quarter_shortfall": null, "achievement_pct": 105.88 } } }
 ```
 
 ### `POST /my-entries` (sales person)
-Body: `{ "entry_type": "month_actual", "period_start": "2027-02-01", "amount_crore": "6.00" }`.
-Returns the saved entry in the same shape as above (201 the first time, 200 when updating). `message` is e.g. "Feb 2027 actual saved: ₹ 6.00 crore", or "… submitted after the due date. It is marked Late and is now locked".
+Body: `{ "entry_type": "month_actual", "period_start": "2027-02-01", "billing_crore": "6.00", "booking_crore": "2.50" }`.
+Returns the saved entry in the same shape as above (201 the first time, 200 when updating). `message` is e.g. "Feb 2027 actual saved: billing ₹ 6.00 crore, booking ₹ 2.50 crore", or "… submitted after the due date. It is marked Late and is now locked".
 
 ### `GET /entries?fy=2026&user_id=` (All billing data; viewer and admin)
 ```json
@@ -140,13 +145,16 @@ Returns the saved entry in the same shape as above (201 the first time, 200 when
   "months": [{ "period_start": "2026-04-01", "label": "Apr 2026", "quarter": 1, "in_module": false }],
   "rows": [{ "user_id": 4, "name": "Amit Sharma", "is_active": true,
     "months": [{ "period_start": "2027-01-01", "label": "Jan 2027", "quarter": 4, "in_module": true,
-                 "estimate": 5, "actual": 4, "shortfall": 1, "shortfall_note": null, "achievement_pct": 80,
+                 "billing": { "estimate": 5, "actual": 4, "shortfall": 1, "shortfall_note": null, "achievement_pct": 80 },
+                 "booking": { "estimate": 6, "actual": 7, "shortfall": 0, "shortfall_note": null, "achievement_pct": 116.67 },
                  "estimate_entry": { "entry_id": 2, "status": "Locked", "is_late": false, "due_date": "2027-01-01", "unlocked_until": null },
                  "actual_entry":   { "entry_id": 3, "status": "Locked", "is_late": false, "due_date": "2027-02-01", "unlocked_until": null } }],
-    "quarters": [{ "quarter": "Q4", "period_start": "2027-01-01", "estimate": 15, "actual": 10, "actuals_submitted": 2,
-                   "shortfall": null, "shortfall_note": "Actuals pending", "achievement_pct": null,
+    "quarters": [{ "quarter": "Q4", "period_start": "2027-01-01",
+                   "billing": { "estimate": 15, "actual": 10, "actuals_submitted": 2, "shortfall": null, "shortfall_note": "Actuals pending", "achievement_pct": null },
+                   "booking": { "…": "same fields" },
                    "estimate_entry": { "entry_id": 1, "status": "Locked", "is_late": false, "due_date": "2027-01-01", "unlocked_until": null } }],
-    "totals": { "estimate": 15, "actual": 10, "month_shortfall": 1, "quarter_shortfall": null, "achievement_pct": 100 } }] }
+    "totals": { "billing": { "estimate": 15, "actual": 10, "month_shortfall": 1, "quarter_shortfall": null, "achievement_pct": 100 },
+                "booking": { "…": "same fields" } } }] }
 ```
 Months with `in_module: false` only have `period_start`, `label`, `quarter` and `in_module`. `*_entry` is `null` when no entry is expected. A sales person calling this gets only their own row; asking for another `user_id` returns 403.
 
@@ -155,12 +163,16 @@ Every filter is optional. `quarter` is 1–4, and `month` is a calendar month 1�
 ```json
 { "filters": { "fy": 2026, "fy_label": "2026-27", "quarter": null, "month": null, "user_id": null },
   "unit": "₹ crore, without GST",
-  "cards": { "estimate": 18.5, "actual": 10, "month_shortfall": 1, "quarter_shortfall": null, "achievement_pct": 100 },
-  "monthly_chart": [{ "period_start": "2027-01-01", "label": "Jan 2027", "in_module": true, "estimate": 8.5, "actual": 4 }],
-  "sales_persons": [{ "user_id": 4, "name": "Amit Sharma", "is_active": true, "estimate": 15, "actual": 10,
-                      "month_shortfall": 1, "quarter_shortfall": null, "achievement_pct": 100 }],
-  "quarters": [{ "user_id": 4, "name": "Amit Sharma", "quarter": "Q4", "period_start": "2027-01-01", "estimate": 15,
-                 "actual": 10, "actuals_submitted": 2, "shortfall": null, "shortfall_note": "Actuals pending", "achievement_pct": null }],
+  "cards": { "billing": { "estimate": 18.5, "actual": 10, "month_shortfall": 1, "quarter_shortfall": null, "achievement_pct": 100 },
+             "booking": { "…": "same fields" } },
+  "monthly_chart": [{ "period_start": "2027-01-01", "label": "Jan 2027", "in_module": true,
+                      "billing": { "estimate": 8.5, "actual": 4 }, "booking": { "estimate": 6, "actual": 7 } }],
+  "sales_persons": [{ "user_id": 4, "name": "Amit Sharma", "is_active": true,
+                      "billing": { "estimate": 15, "actual": 10, "month_shortfall": 1, "quarter_shortfall": null, "achievement_pct": 100 },
+                      "booking": { "…": "same fields" } }],
+  "quarters": [{ "user_id": 4, "name": "Amit Sharma", "quarter": "Q4", "period_start": "2027-01-01",
+                 "billing": { "estimate": 15, "actual": 10, "actuals_submitted": 2, "shortfall": null, "shortfall_note": "Actuals pending", "achievement_pct": null },
+                 "booking": { "…": "same fields" } }],
   "pending": [{ "user_id": 5, "name": "Neha Verma", "entry_type": "month_actual", "entry_label": "Jan 2027 actual",
                 "period_start": "2027-01-01", "due_date": "2027-02-01", "overdue": true }] }
 ```
@@ -170,9 +182,9 @@ Every filter is optional. `quarter` is 1–4, and `month` is a calendar month 1�
 
 ### Admin only
 - `POST /admin/entries/:entryId/unlock` with `{ "reason": "Invoice posted late", "until": "2027-03-06" }`. `until` is optional and defaults to the end of tomorrow (IST); it must not be in the past. Returns the entry with `unlocked: true`. Returns 400 if the entry is not locked yet.
-- `POST /admin/entries/correct` with `{ "entry_id": 3, "amount_crore": "3.10", "reason": "…" }` to change an existing entry, or `{ "user_id": 5, "entry_type": "month_actual", "period_start": "2027-01-01", "amount_crore": "3.10", "reason": "…" }` to create a missing one. `reason` is required.
+- `POST /admin/entries/correct` with `{ "entry_id": 3, "billing_crore": "3.10", "booking_crore": "2.00", "reason": "…" }` to change an existing entry, or `{ "user_id": 5, "entry_type": "month_actual", "period_start": "2027-01-01", "billing_crore": "3.10", "booking_crore": "2.00", "reason": "…" }` to create a missing one. `reason` and both amounts are required (prefill the current amounts).
 - `GET /admin/history?entry_id=&user_id=&fy=` returns, newest first:
-  `{ "id": 2, "entry_id": 8, "action": "correct", "changed_by_name": "Vinod", "changed_at": "…", "reason": "…", "user_id": 5, "sales_person_name": "Neha Verma", "entry_label": "Jan 2027 actual", "old_amount_crore": null, "new_amount_crore": 3.1 }`. `action` is one of `unlock`, `correct` or `edit_after_unlock`.
+  `{ "id": 2, "entry_id": 8, "action": "correct", "changed_by_name": "Vinod", "changed_at": "…", "reason": "…", "user_id": 5, "sales_person_name": "Neha Verma", "entry_label": "Jan 2027 actual", "old_billing_crore": null, "new_billing_crore": 3.1, "old_booking_crore": null, "new_booking_crore": 2 }`. `action` is one of `unlock`, `correct` or `edit_after_unlock`.
 - `GET /admin/roles` returns every SSP user:
   `{ "user_id": 4, "name": "Amit Sharma", "user_name": "amit", "email_id": "…", "ssp_role": "USER", "is_default_admin": false, "billing_roles": [{ "id": 3, "role": "sales_person", "is_active": true, "granted_at": "…", "deactivated_at": null }] }`
 - `POST /admin/roles` with `{ "user_id": 3, "role": "sales_person" | "viewer" | "admin" }` grants a role, or reactivates an inactive one.
@@ -194,7 +206,7 @@ Every filter is optional. `quarter` is 1–4, and `month` is a calendar month 1�
 ### AmountInput
 - A text input with `inputMode="decimal"`, placeholder `0.00` and helper text "₹ crore, without GST · 50 lakh = 0.50".
 - Validate `^\d{1,6}(\.\d{1,2})?$` before sending. Blank is not allowed (blank means not submitted), and `0` is allowed.
-- Send the typed string as `amount_crore`.
+- Each entry uses two of these (billing and booking); send them as `billing_crore` and `booking_crore`.
 
 ### All billing data (`/sales-billing/data`, viewer and admin)
 - **Filters:** FY and an optional sales person.

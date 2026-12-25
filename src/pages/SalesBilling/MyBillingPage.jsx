@@ -5,7 +5,7 @@ import BillingSummary from "../../components/salesBilling/BillingSummary";
 import CorrectEntryModal from "../../components/salesBilling/CorrectEntryModal";
 import EntryCard from "../../components/salesBilling/EntryCard";
 import { getBillingSalesPersons, getMyBilling, saveMyEntry } from "../../services/salesBillingService";
-import { QUARTERS, errorText, fyOptions, monthOf, quarterOfMonth, rupeeMessage, toApiAmount } from "../../utils/salesBilling";
+import { QUARTERS, errorText, fyOptions, monthOf, quarterOfMonth, rupeeMessage, toApiAmounts } from "../../utils/salesBilling";
 import { useSalesBilling } from "./salesBillingContext";
 import useLoader from "../../hooks/useLoader";
 import useQueryFilters from "../../hooks/useQueryFilters";
@@ -69,8 +69,8 @@ export default function MyBillingPage() {
   const adminMode = data?.mode === "admin";
   const whose = adminMode ? `${data.name}'s` : "My";
 
-  const submit = useCallback(async (entry, amount) => {
-    const { message } = await saveMyEntry({ entry_type: entry.entry_type, period_start: entry.period_start, amount_crore: toApiAmount(amount) });
+  const submit = useCallback(async (entry, amounts) => {
+    const { message } = await saveMyEntry({ entry_type: entry.entry_type, period_start: entry.period_start, ...toApiAmounts(amounts) });
     showToast("success", rupeeMessage(message) || `${entry.entry_label} saved`);
     reload();
   }, [showToast, reload]);
@@ -100,7 +100,7 @@ export default function MyBillingPage() {
     return (
       <div className="flex min-w-0 flex-col gap-5">
         {picker}
-        <EmptyState icon="person_search" title="Choose a sales person" description="Pick a sales person to see their billing. As Admin you can enter or correct their entries with a reason." />
+        <EmptyState icon="person_search" title="Choose a sales person" description="Pick a sales person to see their billing and booking. As Admin you can enter or correct their entries with a reason." />
       </div>
     );
   }
@@ -169,7 +169,7 @@ export default function MyBillingPage() {
             <p className="m-0 text-[12px] text-[#6b7280]">
               {adminMode
                 ? "Enter or correct any open entry. A reason is required and saved in the history."
-                : "Entries you can still change have an amount box; the others are read-only."}
+                : "Each entry takes billing and booking. Entries you can still change have amount boxes; the others are read-only."}
             </p>
           </div>
           <select

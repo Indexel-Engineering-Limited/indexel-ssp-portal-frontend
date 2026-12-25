@@ -1,4 +1,4 @@
-import { UNIT, formatRupees, formatDateTime } from "../../utils/salesBilling";
+import { METRICS, UNIT, formatRupees, formatDateTime } from "../../utils/salesBilling";
 
 const ACTIONS = {
   unlock: { label: "Unlock", cls: "ix-badge-blue" },
@@ -6,14 +6,27 @@ const ACTIONS = {
   edit_after_unlock: { label: "Edit after unlock", cls: "ix-badge-teal" },
 };
 
+/** Old → new billing and booking (booking is "—" on changes made before booking was added). */
 function AmountChange({ row }) {
-  if (row.action === "unlock") {
-    return <span className="tabular-nums">{formatRupees(row.old_amount_crore)} <span className="text-[11px] text-[#6b7280]">(no change)</span></span>;
-  }
   return (
-    <span className="whitespace-nowrap tabular-nums">
-      {formatRupees(row.old_amount_crore)} <span className="text-[#6b7280]">→</span> <strong>{formatRupees(row.new_amount_crore)}</strong>
-    </span>
+    <ul className="m-0 list-none p-0">
+      {METRICS.map((m) => {
+        const oldValue = row[`old_${m.key}_crore`];
+        const newValue = row[`new_${m.key}_crore`];
+        return (
+          <li key={m.key} className="whitespace-nowrap tabular-nums">
+            <span className="inline-block w-[58px] text-[11px] text-[#6b7280]">{m.label}</span>
+            {row.action === "unlock" ? (
+              <>{formatRupees(oldValue)} <span className="text-[11px] text-[#6b7280]">(no change)</span></>
+            ) : oldValue === newValue ? (
+              <>{formatRupees(newValue)} <span className="text-[11px] text-[#6b7280]">(same)</span></>
+            ) : (
+              <>{formatRupees(oldValue)} <span className="text-[#6b7280]">→</span> <strong>{formatRupees(newValue)}</strong></>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -23,7 +36,7 @@ export default function HistoryTable({ rows, showSalesPerson = false, empty = "N
 
   return (
     <div className="overflow-x-auto">
-      <table className="min-w-[760px]">
+      <table className="min-w-[820px]">
         <thead>
           <tr>
             <th className="text-left">When (IST)</th>

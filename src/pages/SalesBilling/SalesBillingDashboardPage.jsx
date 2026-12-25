@@ -7,7 +7,7 @@ import { PendingList, QuarterTable, SalesPersonTable } from "../../components/sa
 import useLoader from "../../hooks/useLoader";
 import useQueryFilters from "../../hooks/useQueryFilters";
 import { getBillingDashboard, getBillingSalesPersons } from "../../services/salesBillingService";
-import { FIRST_FY, QUARTERS, UNIT, errorText, formatInr, formatPct, monthOptions } from "../../utils/salesBilling";
+import { FIRST_FY, METRICS, QUARTERS, UNIT, errorText, formatInr, formatPct, monthOptions } from "../../utils/salesBilling";
 import { useSalesBilling } from "./salesBillingContext";
 
 function Panel({ title, sub, children }) {
@@ -48,7 +48,9 @@ export default function SalesBillingDashboardPage() {
   ].filter(Boolean).join(" · ");
 
   const cards = data?.cards ?? {};
-  const amounts = [cards.estimate, cards.actual, cards.month_shortfall, cards.quarter_shortfall].map(formatInr);
+  const cardAmounts = (c = {}) => [c.estimate, c.actual, c.month_shortfall, c.quarter_shortfall].map(formatInr);
+  // Both rows of cards share one font size, so billing and booking line up
+  const allAmounts = METRICS.flatMap((m) => cardAmounts(cards[m.key]));
 
   return (
     <>
@@ -80,22 +82,35 @@ export default function SalesBillingDashboardPage() {
             Showing {scope}. Amounts in {UNIT}.
           </p>
 
-          {/* 2 × 2 amounts + a wide Achievement card on tablets; one row of 5 from xl, where the cards are wide enough */}
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
-            <AmountKpiCard label="Total estimated" value={amounts[0]} fitTo={amounts} sub="Without GST" />
-            <AmountKpiCard label="Total actual" value={amounts[1]} fitTo={amounts} sub="Without GST" />
-            <AmountKpiCard label="Month shortfall (total)" value={amounts[2]} fitTo={amounts} sub="Without GST" />
-            <AmountKpiCard label="Quarter shortfall (total)" value={amounts[3]} fitTo={amounts} sub="Without GST" />
-            <div className="min-w-0 md:col-span-2 xl:col-span-1 [&>*]:h-full">
-              <KPICard label="Achievement %" value={formatPct(cards.achievement_pct)} sub="Months with both estimate and actual" variant="blue" />
-            </div>
-          </div>
+          {/* Per metric: 2 × 2 amounts + a wide Achievement card on tablets; one row of 5 from xl, where the cards are wide enough */}
+          {METRICS.map(({ key, label }) => {
+            const c = cards[key] ?? {};
+            const amounts = cardAmounts(c);
+            return (
+              <section key={key} aria-label={label} className="flex min-w-0 flex-col gap-2">
+                <h2 className="m-0 text-[13px] font-semibold uppercase tracking-wide text-[#374151]">{label}</h2>
+                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
+                  <AmountKpiCard label={`Total estimated ${key}`} value={amounts[0]} fitTo={allAmounts} sub="Without GST" />
+                  <AmountKpiCard label={`Total actual ${key}`} value={amounts[1]} fitTo={allAmounts} sub="Without GST" />
+                  <AmountKpiCard label="Month shortfall (total)" value={amounts[2]} fitTo={allAmounts} sub="Without GST" />
+                  <AmountKpiCard label="Quarter shortfall (total)" value={amounts[3]} fitTo={allAmounts} sub="Without GST" />
+                  <div className="min-w-0 md:col-span-2 xl:col-span-1 [&>*]:h-full">
+                    <KPICard label="Achievement %" value={formatPct(c.achievement_pct)} sub="Months with both estimate and actual" variant="blue" />
+                  </div>
+                </div>
+              </section>
+            );
+          })}
 
-          <Panel title="Monthly estimate vs actual" sub={UNIT}>
-            <div className="p-4 sm:p-5">
-              <MonthlyBarChart data={data.monthly_chart ?? []} />
-            </div>
-          </Panel>
+          <div className="grid min-w-0 gap-5 xl:grid-cols-2">
+            {METRICS.map(({ key }) => (
+              <Panel key={key} title={`Monthly ${key}: estimate vs actual`} sub={UNIT}>
+                <div className="p-4 sm:p-5">
+                  <MonthlyBarChart data={data.monthly_chart ?? []} metric={key} />
+                </div>
+              </Panel>
+            ))}
+          </div>
 
           {canViewAll && (
             <Panel title="By sales person" sub={UNIT}>

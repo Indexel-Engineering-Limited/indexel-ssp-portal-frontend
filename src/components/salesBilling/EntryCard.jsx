@@ -1,14 +1,15 @@
 import { useState } from "react";
 import { Lock } from "lucide-react";
 import { Btn } from "../ui/ix";
-import AmountInput from "./AmountInput";
+import AmountPairInput from "./AmountPairInput";
 import ConfirmModal from "./ConfirmModal";
 import EntryStatusBadge, { EntryStatusNote } from "./EntryStatusBadge";
 import {
-  errorText, formatDate, formatDateTime, formatInr, formatTypedRupees, parseRupees, rupeesInputText, showsLock, toRupees, validateAmount,
+  METRICS, amountLabel, amountTexts, errorText, formatDate, formatDateTime, formatInr, formatTypedRupees,
+  hasAmountError, sameAmounts, showsLock, validateAmounts,
 } from "../../utils/salesBilling";
 
-const hasValue = (v) => v !== null && v !== undefined;
+const NO_ERRORS = { billing: null, booking: null };
 
 function SubmittedLine({ entry, className = "" }) {
   if (!entry.submitted_at) return null;
@@ -21,42 +22,57 @@ function SubmittedLine({ entry, className = "" }) {
   );
 }
 
+/** Both amounts of an entry, read-only. */
 function ReadOnlyAmount({ entry }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-lg bg-[#F7F8FA] px-3 py-2.5">
-      <span className="text-[12px] text-[#6b7280]">Without GST</span>
-      <span className="flex items-center gap-1.5 text-[15px] font-semibold tabular-nums text-[#111827]">
-        {showsLock(entry) && <Lock size={13} strokeWidth={2.2} className="text-[#6b7280]" aria-label="Locked" />}
-        {formatInr(entry.amount_crore)}
-      </span>
+    <div className="min-w-0 rounded-lg bg-[#F7F8FA] px-3 py-2">
+      {METRICS.map((m) => (
+        <div key={m.key} className="flex items-center justify-between gap-3 py-0.5">
+          <span className="text-[12px] text-[#6b7280]">{amountLabel(entry.entry_type, m.key)}</span>
+          <span className="flex items-center gap-1.5 text-[15px] font-semibold tabular-nums text-[#111827]">
+            {showsLock(entry) && <Lock size={13} strokeWidth={2.2} className="text-[#6b7280]" aria-label="Locked" />}
+            {formatInr(entry[`${m.key}_crore`])}
+          </span>
+        </div>
+      ))}
+      <p className="m-0 text-right text-[11px] text-[#6b7280]">Without GST</p>
     </div>
   );
 }
 
 /**
- * One entry slot with its status and, when the server says `can_submit`, an amount
- * input and Submit button. layout="card" for Due now / early submission, "row" for the FY list.
- * onSubmit(entry, amountText) must return a promise; a rejection is shown under the input.
- * onAdminEdit(entry): admin viewing a sales person - shows the amount read-only with an
- * "Enter amount" / "Correct" button (which asks for a reason) instead of the input.
+ * One entry slot with its status and, when the server says `can_submit`, billing and
+ * booking amount inputs and a Submit button. layout="card" for Due now / early
+ * submission, "row" for the FY list.
+ * onSubmit(entry, { billing, booking }) gets the typed texts and must return a promise;
+ * a rejection is shown under the inputs.
+ * onAdminEdit(entry): admin viewing a sales person - shows the amounts read-only with an
+ * "Enter amounts" / "Correct" button (which asks for a reason) instead of the inputs.
  */
 export default function EntryCard({ entry, onSubmit, onAdminEdit, layout = "card", emphasis = "high", disabled = false }) {
-  const [text, setText] = useState(() => rupeesInputText(entry.amount_crore));
-  const [error, setError] = useState(null);
+  const [texts, setTexts] = useState(() => amountTexts(entry));
+  const [errors, setErrors] = useState(NO_ERRORS);
+  const [serverError, setServerError] = useState(null);
   const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState(false);
 
-  const hasAmount = hasValue(entry.amount_crore);
-  const unchanged = hasAmount && parseRupees(text) === toRupees(entry.amount_crore);
+  const saved = Boolean(entry.entry_id);
+  const unchanged = saved && sameAmounts(texts, entry);
+
+  function change(metric, value) {
+    setTexts((t) => ({ ...t, [metric]: value }));
+    setErrors((e) => ({ ...e, [metric]: null }));
+    setServerError(null);
+  }
 
   async function save() {
     setConfirming(false);
     setSaving(true);
-    setError(null);
+    setServerError(null);
     try {
-      await onSubmit(entry, text.trim());
+      await onSubmit(entry, { billing: texts.billing.trim(), booking: texts.booking.trim() });
     } catch (err) {
-      setError(errorText(err, "Could not save this entry."));
+      setServerError(errorText(err, "Could not save this entry."));
     } finally {
       setSaving(false);
     }
@@ -64,9 +80,9 @@ export default function EntryCard({ entry, onSubmit, onAdminEdit, layout = "card
 
   function handleSubmit(e) {
     e.preventDefault();
-    const problem = validateAmount(text);
-    if (problem) {
-      setError(problem);
+    const problems = validateAmounts(texts);
+    if (hasAmountError(problems)) {
+      setErrors(problems);
       return;
     }
     if (entry.overdue) setConfirming(true);
@@ -78,24 +94,25 @@ export default function EntryCard({ entry, onSubmit, onAdminEdit, layout = "card
       <div className="min-w-0 flex-1"><ReadOnlyAmount entry={entry} /></div>
       {entry.status !== "Not open" && (
         <Btn type="button" variant="secondary" size="lg" className="shrink-0" onClick={() => onAdminEdit(entry)} disabled={disabled}>
-          {entry.entry_id ? "Correct" : "Enter amount"}
+          {entry.entry_id ? "Correct" : "Enter amounts"}
         </Btn>
       )}
     </div>
   );
 
   const editor = adminEditor || (entry.can_submit ? (
-    <div className="flex items-start gap-2">
-      <AmountInput
-        className="flex-1"
-        label={null}
-        value={text}
-        onChange={(v) => { setText(v); setError(null); }}
-        error={error}
+    <div className="flex min-w-0 flex-col gap-2">
+      <AmountPairInput
+        entryType={entry.entry_type}
+        values={texts}
+        errors={errors}
+        onChange={change}
         disabled={saving || disabled}
+        side={layout === "row"}
       />
-      <Btn type="submit" size="lg" className="shrink-0" disabled={saving || disabled || unchanged}>
-        {saving ? "Saving…" : hasAmount ? "Update" : "Submit"}
+      {serverError && <p className="ix-field-error m-0" role="alert">{serverError}</p>}
+      <Btn type="submit" size="lg" className="w-full sm:w-auto sm:self-end" disabled={saving || disabled || unchanged}>
+        {saving ? "Saving…" : saved ? "Update" : "Submit"}
       </Btn>
     </div>
   ) : (
@@ -111,7 +128,12 @@ export default function EntryCard({ entry, onSubmit, onAdminEdit, layout = "card
       onCancel={() => setConfirming(false)}
     >
       <p className="m-0">This is past its due date. It will be marked Late and locked after you submit.</p>
-      <p className="mt-2 mb-0 font-semibold">{entry.entry_label}: {formatTypedRupees(text)}</p>
+      <p className="mt-2 mb-0 font-semibold">{entry.entry_label}</p>
+      <ul className="m-0 mt-1 list-none p-0">
+        {METRICS.map((m) => (
+          <li key={m.key}>{amountLabel(entry.entry_type, m.key)}: <strong className="tabular-nums">{formatTypedRupees(texts[m.key])}</strong></li>
+        ))}
+      </ul>
     </ConfirmModal>
   );
 

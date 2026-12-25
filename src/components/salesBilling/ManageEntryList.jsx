@@ -1,11 +1,11 @@
 import { History, LockOpen, Pencil } from "lucide-react";
 import { Btn } from "../ui/ix";
 import EntryStatusBadge from "./EntryStatusBadge";
-import { QUARTERS, UNIT, formatRupees, formatDate, isUnlockable } from "../../utils/salesBilling";
+import { METRICS, QUARTERS, UNIT, formatRupees, formatDate, isUnlockable } from "../../utils/salesBilling";
 
 /**
  * Admin list of one sales person's entries for an FY (from entrySlotsForRow):
- * amount, status, due date and Unlock / Correct / History actions.
+ * billing and booking, status, due date and Unlock / Correct / History actions.
  */
 export default function ManageEntryList({ slots, fyLabel, onAction }) {
   const visible = slots.filter((s) => s.expected || s.entry_id);
@@ -17,11 +17,11 @@ export default function ManageEntryList({ slots, fyLabel, onAction }) {
 
   return (
     <div className="overflow-x-auto">
-      <table className="min-w-[760px]">
+      <table className="min-w-[860px]">
         <thead>
           <tr>
             <th className="text-left">Entry</th>
-            <th className="text-right">Amount · {UNIT}</th>
+            {METRICS.map((m) => <th key={m.key} className="text-right">{m.label} · {UNIT}</th>)}
             <th className="text-left">Status</th>
             <th className="text-left">Due date</th>
             <th className="text-right">Actions</th>
@@ -30,14 +30,14 @@ export default function ManageEntryList({ slots, fyLabel, onAction }) {
         {quarters.map((q) => (
           <tbody key={q}>
             <tr>
-              <td colSpan={5} className="bg-[#F7F8FA] text-[12px] font-semibold text-[#374151]">
+              <td colSpan={4 + METRICS.length} className="bg-[#F7F8FA] text-[12px] font-semibold text-[#374151]">
                 Q{q} FY {fyLabel} <span className="font-normal text-[#6b7280]">· {QUARTERS[q - 1].range}</span>
               </td>
             </tr>
             {visible.filter((s) => s.quarter === q).map((s) => (
               <tr key={`${s.entry_type}|${s.period_start}`}>
                 <td className="whitespace-nowrap font-medium">{s.entry_label}</td>
-                <td className="text-right tabular-nums">{formatRupees(s.amount_crore)}</td>
+                {METRICS.map((m) => <td key={m.key} className="text-right tabular-nums">{formatRupees(s[`${m.key}_crore`])}</td>)}
                 <td><EntryStatusBadge entry={s} /></td>
                 <td className="whitespace-nowrap">{formatDate(s.due_date)}</td>
                 <td>
@@ -48,7 +48,7 @@ export default function ManageEntryList({ slots, fyLabel, onAction }) {
                       </Btn>
                     )}
                     <Btn size="sm" variant="secondary" type="button" onClick={() => onAction("correct", s)}>
-                      <Pencil size={13} /> {s.entry_id ? "Correct amount" : "Enter amount"}
+                      <Pencil size={13} /> {s.entry_id ? "Correct amounts" : "Enter amounts"}
                     </Btn>
                     {s.entry_id && (
                       <Btn size="sm" variant="ghost" type="button" onClick={() => onAction("history", s)}>

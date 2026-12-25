@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Alert, Btn, Modal, Select, Textarea } from "../ui/ix";
-import AmountInput from "./AmountInput";
+import AmountPairInput from "./AmountPairInput";
 import { correctBillingEntry } from "../../services/salesBillingService";
-import { ENTRY_TYPES, errorText, periodLabel, rupeeMessage, toApiAmount, validateAmount } from "../../utils/salesBilling";
+import { ENTRY_TYPES, errorText, hasAmountError, periodLabel, rupeeMessage, toApiAmounts, validateAmounts } from "../../utils/salesBilling";
 
 /**
  * Admin: create an entry the sales person never submitted.
@@ -14,14 +14,14 @@ export default function AddMissingEntryModal({ userId, salesPersonName, fyLabel,
 
   const [entryType, setEntryType] = useState(() => types[0]?.value ?? "");
   const [periodStart, setPeriodStart] = useState(() => firstPeriod(types[0]?.value));
-  const [amount, setAmount] = useState("");
+  const [amounts, setAmounts] = useState({ billing: "", booking: "" });
   const [reason, setReason] = useState("");
   const [touched, setTouched] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
 
   const periods = slots.filter((s) => s.entry_type === entryType);
-  const amountError = touched ? validateAmount(amount) : null;
+  const amountErrors = touched ? validateAmounts(amounts) : {};
   const reasonError = touched && !reason.trim() ? "A reason is required" : null;
 
   function changeType(value) {
@@ -32,7 +32,7 @@ export default function AddMissingEntryModal({ userId, salesPersonName, fyLabel,
   async function handleSubmit(e) {
     e.preventDefault();
     setTouched(true);
-    if (!entryType || !periodStart || validateAmount(amount) || !reason.trim()) return;
+    if (!entryType || !periodStart || hasAmountError(validateAmounts(amounts)) || !reason.trim()) return;
     setSaving(true);
     setError(null);
     try {
@@ -40,7 +40,7 @@ export default function AddMissingEntryModal({ userId, salesPersonName, fyLabel,
         user_id: userId,
         entry_type: entryType,
         period_start: periodStart,
-        amount_crore: toApiAmount(amount),
+        ...toApiAmounts(amounts),
         reason: reason.trim(),
       });
       onDone(rupeeMessage(message) || "Entry saved");
@@ -62,11 +62,11 @@ export default function AddMissingEntryModal({ userId, salesPersonName, fyLabel,
       }
     >
       {!types.length ? (
-        <Alert type="info">Every entry for FY {fyLabel} already exists. Use “Correct amount” to change one.</Alert>
+        <Alert type="info">Every entry for FY {fyLabel} already exists. Use “Correct amounts” to change one.</Alert>
       ) : (
         <form id="sb-add-form" onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
           <p className="m-0 text-[13px] text-[#374151]">
-            For <strong>{salesPersonName}</strong>, FY {fyLabel}. The amount, your name, the time and the reason are kept in the history.
+            For <strong>{salesPersonName}</strong>, FY {fyLabel}. The billing and booking amounts, your name, the time and the reason are kept in the history.
           </p>
           {error && <Alert type="error">{error}</Alert>}
           <div className="flex flex-col gap-4 sm:flex-row">
@@ -85,7 +85,12 @@ export default function AddMissingEntryModal({ userId, salesPersonName, fyLabel,
               </Select>
             </div>
           </div>
-          <AmountInput label="Amount" value={amount} onChange={setAmount} error={amountError} />
+          <AmountPairInput
+            entryType={entryType}
+            values={amounts}
+            errors={amountErrors}
+            onChange={(metric, v) => setAmounts((a) => ({ ...a, [metric]: v }))}
+          />
           <Textarea
             label="Reason"
             required

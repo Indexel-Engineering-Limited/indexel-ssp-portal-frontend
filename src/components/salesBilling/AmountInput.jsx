@@ -3,7 +3,8 @@ import { AMOUNT_HELP, formatTypedRupees } from "../../utils/salesBilling";
 
 /**
  * Amount in whole rupees without GST, typed as text (inputMode numeric). Commas are allowed.
- * Validate with validateAmount() and send toApiAmount(text): blank is not allowed, 0 is.
+ * Validate with validateAmount(text, metric) and send toApiAmount(text): blank is not allowed, 0 is.
+ * Entries use two of these (billing and booking) through AmountPairInput.
  */
 export default function AmountInput({ value, onChange, error, label = "Amount", disabled = false, autoFocus = false, className = "" }) {
   const id = useId();

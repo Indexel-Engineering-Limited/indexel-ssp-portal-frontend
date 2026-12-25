@@ -1,5 +1,5 @@
 import ShortfallValue from "./ShortfallValue";
-import { UNIT, entryTarget, formatRupees, formatDate, formatPct } from "../../utils/salesBilling";
+import { METRICS, UNIT, entryTarget, figureAmounts, formatRupees, formatDate, formatPct } from "../../utils/salesBilling";
 
 // Small marker next to an amount; Locked and Not open carry none.
 const MARKERS = {
@@ -57,8 +57,9 @@ function quarterGroups(months) {
 }
 
 /**
- * Sales persons in rows, months (Apr → Mar, in-module only) in columns, a quarter
- * group after each quarter, FY totals at the end. Pass onOpenCell for admins.
+ * Sales persons in rows (a Billing row and a Booking row each), months (Apr → Mar,
+ * in-module only) in columns, a quarter group after each quarter, FY totals at the end.
+ * Pass onOpenCell for admins; a cell opens its entry, which holds both amounts.
  */
 export default function BillingGrid({ data, onOpenCell }) {
   const groups = quarterGroups(data.months ?? []);
@@ -99,47 +100,54 @@ export default function BillingGrid({ data, onOpenCell }) {
           {data.rows.map((row) => {
             const months = new Map(row.months.map((m) => [m.period_start, m]));
             const quarters = new Map(row.quarters.map((q) => [q.quarter, q]));
-            return (
-              <tr key={row.user_id}>
+            return METRICS.map(({ key: metric, label }, mi) => (
+              <tr key={`${row.user_id}-${metric}`} className={mi === 0 ? "border-t-2 border-t-[#E5E7EB]" : ""}>
                 <td className="sticky left-0 z-10 border-r border-[#E5E7EB] bg-white">
-                  <span className="flex items-center gap-2 whitespace-nowrap font-medium">
-                    {row.name}
-                    {!row.is_active && <span className="ix-badge ix-badge-gray">Inactive</span>}
+                  <span className="flex items-center justify-between gap-3 whitespace-nowrap">
+                    {mi === 0 ? (
+                      <span className="flex items-center gap-2 font-medium">
+                        {row.name}
+                        {!row.is_active && <span className="ix-badge ix-badge-gray">Inactive</span>}
+                      </span>
+                    ) : <span aria-hidden="true" />}
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-[#6b7280]">{label}</span>
                   </span>
                 </td>
                 {groups.map((g) => {
                   const q = quarters.get(`Q${g.quarter}`);
+                  const qf = q?.[metric];
                   return [
                     ...g.months.flatMap((gm) => {
                       const m = months.get(gm.period_start) ?? {};
+                      const f = m[metric] ?? {};
                       return [
                         <AmountCell
-                          key={`${gm.period_start}-e`} first value={m.estimate} cell={m.estimate_entry} onOpen={onOpenCell}
-                          target={() => entryTarget(row, "month_estimate", gm.period_start, m.estimate, m.estimate_entry)}
+                          key={`${gm.period_start}-e`} first value={f.estimate} cell={m.estimate_entry} onOpen={onOpenCell}
+                          target={() => entryTarget(row, "month_estimate", gm.period_start, figureAmounts(m, "estimate"), m.estimate_entry)}
                         />,
                         <AmountCell
-                          key={`${gm.period_start}-a`} value={m.actual} cell={m.actual_entry} onOpen={onOpenCell}
-                          target={() => entryTarget(row, "month_actual", gm.period_start, m.actual, m.actual_entry)}
+                          key={`${gm.period_start}-a`} value={f.actual} cell={m.actual_entry} onOpen={onOpenCell}
+                          target={() => entryTarget(row, "month_actual", gm.period_start, figureAmounts(m, "actual"), m.actual_entry)}
                         />,
-                        <td key={`${gm.period_start}-s`} className="text-right"><ShortfallValue value={m.shortfall} note={m.shortfall_note} /></td>,
+                        <td key={`${gm.period_start}-s`} className="text-right"><ShortfallValue value={f.shortfall} note={f.shortfall_note} /></td>,
                       ];
                     }),
                     q ? (
                       <AmountCell
-                        key={`q${g.quarter}-e`} first className={shade} value={q.estimate} cell={q.estimate_entry} onOpen={onOpenCell}
-                        target={() => entryTarget(row, "quarter_estimate", q.period_start, q.estimate, q.estimate_entry)}
+                        key={`q${g.quarter}-e`} first className={shade} value={qf?.estimate} cell={q.estimate_entry} onOpen={onOpenCell}
+                        target={() => entryTarget(row, "quarter_estimate", q.period_start, figureAmounts(q, "estimate"), q.estimate_entry)}
                       />
                     ) : <td key={`q${g.quarter}-e`} className={`border-l border-[#E5E7EB] text-right ${shade}`}>—</td>,
-                    <td key={`q${g.quarter}-a`} className={`text-right tabular-nums ${shade}`}>{formatRupees(q?.actual)}</td>,
-                    <td key={`q${g.quarter}-s`} className={`text-right ${shade}`}><ShortfallValue value={q?.shortfall} note={q?.shortfall_note} /></td>,
+                    <td key={`q${g.quarter}-a`} className={`text-right tabular-nums ${shade}`}>{formatRupees(qf?.actual)}</td>,
+                    <td key={`q${g.quarter}-s`} className={`text-right ${shade}`}><ShortfallValue value={qf?.shortfall} note={qf?.shortfall_note} /></td>,
                   ];
                 })}
-                <td className={`border-l border-[#E5E7EB] text-right font-semibold tabular-nums ${shade}`}>{formatRupees(row.totals?.estimate)}</td>
-                <td className={`text-right font-semibold tabular-nums ${shade}`}>{formatRupees(row.totals?.actual)}</td>
-                <td className={`text-right font-semibold tabular-nums ${shade}`}>{formatRupees(row.totals?.month_shortfall)}</td>
-                <td className={`text-right font-semibold tabular-nums ${shade}`}>{formatPct(row.totals?.achievement_pct)}</td>
+                <td className={`border-l border-[#E5E7EB] text-right font-semibold tabular-nums ${shade}`}>{formatRupees(row.totals?.[metric]?.estimate)}</td>
+                <td className={`text-right font-semibold tabular-nums ${shade}`}>{formatRupees(row.totals?.[metric]?.actual)}</td>
+                <td className={`text-right font-semibold tabular-nums ${shade}`}>{formatRupees(row.totals?.[metric]?.month_shortfall)}</td>
+                <td className={`text-right font-semibold tabular-nums ${shade}`}>{formatPct(row.totals?.[metric]?.achievement_pct)}</td>
               </tr>
-            );
+            ));
           })}
         </tbody>
       </table>

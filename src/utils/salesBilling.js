@@ -8,6 +8,23 @@
 export const UNIT = "₹, without GST";
 export const AMOUNT_HELP = "Without GST · in multiples of ₹1,00,000";
 
+/**
+ * Every entry holds two amounts, and every figure (estimate, actual, shortfall,
+ * achievement %) comes once per metric: API fields `billing_crore` / `booking_crore`
+ * on entries and `billing` / `booking` objects on summaries.
+ */
+export const METRICS = [
+  { key: "billing", label: "Billing" },
+  { key: "booking", label: "Booking" },
+];
+
+/** "Estimated billing" for an estimate, "Actual booking" for a month actual. */
+export const amountLabel = (entryType, metric) =>
+  `${entryType === "month_actual" ? "Actual" : "Estimated"} ${metric}`;
+
+/** { billing: crore, booking: crore } of an entry. */
+export const entryAmounts = (entry) => ({ billing: entry?.billing_crore ?? null, booking: entry?.booking_crore ?? null });
+
 /** The first FY the module covers (FY 2026-27, sent to the API as 2026). */
 export const FIRST_FY = 2026;
 
@@ -16,9 +33,9 @@ export const FIRST_FY = 2026;
  * `screen` is the key in /me `screens` that says whether the user may open it.
  */
 export const BILLING_SCREENS = [
-  { id: "my", screen: "my_billing", label: "My billing", description: "Enter your billing estimates and actuals." },
-  { id: "data", screen: "all_billing_data", label: "All billing data", description: "Every sales person's estimates and actuals, month by month." },
-  { id: "dashboard", screen: "dashboard", label: "Billing dashboard", description: "Estimates, actuals, shortfalls and pending entries." },
+  { id: "my", screen: "my_billing", label: "My billing", description: "Enter your billing and booking estimates and actuals." },
+  { id: "data", screen: "all_billing_data", label: "All billing data", description: "Every sales person's billing and booking, month by month." },
+  { id: "dashboard", screen: "dashboard", label: "Billing dashboard", description: "Billing and booking estimates, actuals, shortfalls and pending entries." },
   { id: "manage", screen: "manage_entries", label: "Manage entries", description: "Unlock or correct a sales person's entries and see the change history." },
   { id: "roles", screen: "manage_roles", label: "Billing roles", description: "Choose who enters billing, who can view it and who manages it." },
 ];
@@ -91,7 +108,7 @@ export function formatTypedRupees(text) {
   return r === null ? null : inrIn.format(r);
 }
 
-/** Valid typed rupees -> the API's amount_crore string: "5500000" -> "0.55". */
+/** Valid typed rupees -> the API's billing_crore / booking_crore string: "5500000" -> "0.55". */
 export function toApiAmount(text) {
   const lakhs = Math.round(parseRupees(text) / RUPEES_PER_LAKH);
   return `${Math.floor(lakhs / 100)}.${String(lakhs % 100).padStart(2, "0")}`;
@@ -113,13 +130,32 @@ export function formatPct(v) {
  * Returns an error message, or null when the typed rupees can be sent (via toApiAmount).
  * The API keeps 2 decimals of a crore, so only multiples of ₹1,00,000 can be saved.
  */
-export function validateAmount(text) {
-  if (String(text ?? "").trim() === "") return "Enter an amount in rupees. Type 0 if there was no billing.";
+export function validateAmount(text, metric = "billing") {
+  if (String(text ?? "").trim() === "") return `Enter an amount in rupees. Type 0 if there was no ${metric}.`;
   const rupees = parseRupees(text);
   if (rupees === null) return "Type the amount in whole rupees, digits only, e.g. 200000";
   if (rupees % RUPEES_PER_LAKH !== 0) return "Use a multiple of ₹1,00,000, e.g. 200000 or 2500000";
   return null;
 }
+
+// ─── Billing + booking pairs ────────────────────────────────────────────────
+
+/** What the two amount boxes start with: { billing: "5500000", booking: "" }. */
+export const amountTexts = (entry) => Object.fromEntries(METRICS.map((m) => [m.key, rupeesInputText(entry?.[`${m.key}_crore`])]));
+
+/** { billing: error | null, booking: error | null } for the two typed amounts. */
+export const validateAmounts = (texts) => Object.fromEntries(METRICS.map((m) => [m.key, validateAmount(texts[m.key], m.key)]));
+
+export const hasAmountError = (errors) => METRICS.some((m) => errors[m.key]);
+
+/** Typed amounts -> API body fields { billing_crore, booking_crore }. Validate first. */
+export const toApiAmounts = (texts) => Object.fromEntries(METRICS.map((m) => [`${m.key}_crore`, toApiAmount(texts[m.key])]));
+
+/** True when both typed amounts equal what the entry already has. */
+export const sameAmounts = (texts, entry) => METRICS.every((m) => {
+  const saved = toRupees(entry?.[`${m.key}_crore`]);
+  return saved !== null && parseRupees(texts[m.key]) === saved;
+});
 
 // ─── Dates ──────────────────────────────────────────────────────────────────
 
@@ -198,8 +234,9 @@ export function entryLabel(entryType, periodStart) {
 /**
  * An entry an admin can act on, built from a /entries cell
  * (`estimate_entry`, `actual_entry`; null when no entry is expected).
+ * amounts: { billing, booking } in crore.
  */
-export function entryTarget(row, entryType, periodStart, amount, cell) {
+export function entryTarget(row, entryType, periodStart, amounts, cell) {
   return {
     entry_id: cell?.entry_id ?? null,
     user_id: row.user_id,
@@ -207,7 +244,8 @@ export function entryTarget(row, entryType, periodStart, amount, cell) {
     entry_type: entryType,
     period_start: periodStart,
     entry_label: entryLabel(entryType, periodStart),
-    amount_crore: amount ?? null,
+    billing_crore: amounts?.billing ?? null,
+    booking_crore: amounts?.booking ?? null,
     status: cell?.status ?? null,
     is_late: Boolean(cell?.is_late),
     due_date: cell?.due_date ?? null,
@@ -215,6 +253,12 @@ export function entryTarget(row, entryType, periodStart, amount, cell) {
     expected: Boolean(cell),
   };
 }
+
+/** { billing, booking } of one field ("estimate" / "actual") of a /entries month or quarter. */
+export const figureAmounts = (figures, field) => ({
+  billing: figures?.billing?.[field] ?? null,
+  booking: figures?.booking?.[field] ?? null,
+});
 
 /**
  * Every entry slot of one /entries row in display order: each quarter's estimate,
@@ -224,10 +268,10 @@ export function entrySlotsForRow(row) {
   const slots = [];
   (row?.quarters ?? []).forEach((q) => {
     const quarter = Number(String(q.quarter).replace(/\D/g, ""));
-    slots.push({ ...entryTarget(row, "quarter_estimate", q.period_start, q.estimate, q.estimate_entry), quarter });
+    slots.push({ ...entryTarget(row, "quarter_estimate", q.period_start, figureAmounts(q, "estimate"), q.estimate_entry), quarter });
     (row.months ?? []).filter((m) => m.in_module && m.quarter === quarter).forEach((m) => {
-      slots.push({ ...entryTarget(row, "month_estimate", m.period_start, m.estimate, m.estimate_entry), quarter });
-      slots.push({ ...entryTarget(row, "month_actual", m.period_start, m.actual, m.actual_entry), quarter });
+      slots.push({ ...entryTarget(row, "month_estimate", m.period_start, figureAmounts(m, "estimate"), m.estimate_entry), quarter });
+      slots.push({ ...entryTarget(row, "month_actual", m.period_start, figureAmounts(m, "actual"), m.actual_entry), quarter });
     });
   });
   return slots;
